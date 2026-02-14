@@ -1,0 +1,229 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  MANAGER
+  FIELD_TECHNICIAN
+  VIEWER
+}
+
+enum SiteStatus {
+  ONLINE
+  OFFLINE
+  MAINTENANCE
+  WARNING
+  CRITICAL
+}
+
+enum TicketStatus {
+  OPEN
+  IN_PROGRESS
+  RESOLVED
+  CLOSED
+  ESCALATED
+}
+
+enum Priority {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum Action {
+  CREATE
+  UPDATE
+  DELETE
+  LOGIN
+}
+
+model User {
+  id        String    @id @default(uuid())
+  email     String    @unique
+  password  String
+  firstName String
+  lastName  String
+  role      Role      @default(FIELD_TECHNICIAN)
+  phone     String?
+  isActive  Boolean   @default(true)
+  lastLogin DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  ticketsCreated  Ticket[]         @relation("CreatedTickets")
+  ticketsAssigned Ticket[]         @relation("AssignedTickets")
+  maintenanceLogs MaintenanceLog[] @relation("PerformedMaintenance")
+  activityLogs    ActivityLog[]
+  comments        Comment[]
+  notifications   Notification[]
+  uploadedImages  AssetImage[]
+}
+
+model Site {
+  id               String     @id @default(uuid())
+  name             String
+  code             String     @unique
+  description      String?
+  location         String
+  latitude         Float?
+  longitude        Float?
+  status           SiteStatus @default(OFFLINE)
+  capacity         Float?
+  installationDate DateTime?
+  isActive         Boolean    @default(true)
+  createdAt        DateTime   @default(now())
+  updatedAt        DateTime   @updatedAt
+
+  assets          Asset[]
+  tickets         Ticket[]
+  maintenanceLogs MaintenanceLog[]
+  statistics      SiteStatistic[]
+}
+
+model Asset {
+  id               String    @id @default(uuid())
+  siteId           String
+  site             Site      @relation(fields: [siteId], references: [id])
+  name             String
+  assetTag         String    @unique
+  type             String
+  manufacturer     String?
+  model            String?
+  serialNumber     String?
+  status           String    @default("OPERATIONAL")
+  installationDate DateTime?
+  warrantyExpiry   DateTime?
+  specifications   Json?
+  isActive         Boolean   @default(true)
+  lastMaintenance  DateTime?
+  nextMaintenance  DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  maintenanceLogs MaintenanceLog[]
+  images          AssetImage[]
+}
+
+model AssetImage {
+  id         String   @id @default(uuid())
+  assetId    String
+  asset      Asset    @relation(fields: [assetId], references: [id])
+  imageUrl   String
+  caption    String?
+  uploadedBy String
+  user       User     @relation(fields: [uploadedBy], references: [id])
+  uploadedAt DateTime @default(now())
+}
+
+model Ticket {
+  id                 String       @id @default(uuid())
+  ticketNumber       String       @unique
+  title              String
+  description        String
+  siteId             String
+  site               Site         @relation(fields: [siteId], references: [id])
+  status             TicketStatus @default(OPEN)
+  priority           Priority     @default(MEDIUM)
+  createdBy          String
+  creator            User         @relation("CreatedTickets", fields: [createdBy], references: [id])
+  assignedTo         String?
+  assignedTechnician User?        @relation("AssignedTickets", fields: [assignedTo], references: [id])
+  dueDate            DateTime?
+  estimatedHours     Float?
+  actualHours        Float?
+  resolvedAt         DateTime?
+  closedAt           DateTime?
+  createdAt          DateTime     @default(now())
+  updatedAt          DateTime     @updatedAt
+
+  comments    Comment[]
+  attachments Attachment[]
+}
+
+model Attachment {
+  id         String   @id @default(uuid())
+  ticketId   String
+  ticket     Ticket   @relation(fields: [ticketId], references: [id])
+  filename   String
+  url        String
+  type       String?
+  size       Int?
+  uploadedAt DateTime @default(now())
+}
+
+model Comment {
+  id        String   @id @default(uuid())
+  ticketId  String
+  ticket    Ticket   @relation(fields: [ticketId], references: [id])
+  userId    String
+  user      User     @relation(fields: [userId], references: [id])
+  content   String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model MaintenanceLog {
+  id            String    @id @default(uuid())
+  siteId        String
+  site          Site      @relation(fields: [siteId], references: [id])
+  assetId       String?
+  asset         Asset?    @relation(fields: [assetId], references: [id])
+  type          String    @default("ROUTINE")
+  title         String
+  description   String?
+  performedBy   String
+  technician    User      @relation("PerformedMaintenance", fields: [performedBy], references: [id])
+  scheduledDate DateTime?
+  completedDate DateTime?
+  duration      Float?
+  cost          Float?
+  notes         String?
+  nextScheduled DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+}
+
+model SiteStatistic {
+  id              String   @id @default(uuid())
+  siteId          String
+  site            Site     @relation(fields: [siteId], references: [id])
+  timestamp       DateTime
+  energyGenerated Float
+  energyConsumed  Float
+  efficiency      Float
+  uptime          Float
+  powerOutput     Float
+  createdAt       DateTime @default(now())
+}
+
+model ActivityLog {
+  id          String   @id @default(uuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id])
+  action      String // e.g., Model Action enum or String
+  entity      String
+  entityId    String
+  description String
+  ipAddress   String?
+  userAgent   String?
+  createdAt   DateTime @default(now())
+}
+
+model Notification {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id])
+  title     String
+  message   String
+  type      String
+  relatedId String?
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
+}
